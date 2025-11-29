@@ -124,7 +124,9 @@ def inicio():
     return render_template("inicio.html", resenas=resenas)
 
 
-
+@app.route('/agregar_peticion', methods=['GET'])
+def agregar_peticion():
+    return render_template('agregarPeticion.html')
 
 
 @app.route('/materias')
@@ -283,6 +285,30 @@ def obtener_maestros_por_materia(id_materia):
     
     return {'maestros': maestros}
 
+# ------------------ RUTA PARA AGREGAR PETICION para Usuarios ------------------
+@app.route('/guardar_peticion', methods=['POST'])
+def guardar_peticion():
+    if 'idUsuario' not in session:
+        return redirect(url_for('inicio_sesion'))
+
+    nombre_maestro = request.form['nombre_maestro']
+    nombre_materia = request.form['nombre_materia']
+    mensaje = request.form.get('mensaje', '')
+    id_usuario = session['idUsuario']
+
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+
+    cursor.execute("""
+        INSERT INTO peticiones (nombreMaestro, nombreMateria, mensaje, idUsuario)
+        VALUES (%s, %s, %s, %s)
+    """, (nombre_maestro, nombre_materia, mensaje, id_usuario))
+
+    conexion.commit()
+    conexion.close()
+
+    return render_template('agregarPeticion.html')  # regresa a la misma página
+
 # ------------------ RUTA PARA AGREGAR RESEÑA pag reseñas ------------------
 @app.route('/guardar-resena', methods=['POST'])
 def guardar_resena():
@@ -318,9 +344,64 @@ def guardar_resena():
     """, (comentario, calificacion, session['idUsuario'], id_maestro_materia))
     conexion.commit()
     conexion.close()
-
     flash("¡Reseña guardada con éxito!")
     return redirect('/')
+# ------------------ LIKES Y DISLIKES ------------------
+@app.route('/votar', methods=['POST'])
+def votar():
+    # Validar que el usuario haya iniciado sesión
+    if 'idUsuario' not in session:
+        return jsonify({'success': False, 'message': 'Debes iniciar sesión'})
+
+    data = request.get_json()
+    tipo = data.get('tipo')       # 'like' o 'dislike'
+    id_resena = data.get('idResena')
+    id_usuario = session['idUsuario']
+
+    # Validar datos recibidos
+    if tipo not in ['like', 'dislike'] or not id_resena:
+        return jsonify({'success': False, 'message': 'Datos inválidos'})
+
+    try:
+        with conn.cursor() as cursor:
+            # Obtener el idTipo correspondiente al nombre (like/dislike)
+            cursor.execute("SELECT idTipo FROM tipo_reaccion WHERE nombre = %s", (tipo,))
+            tipo_row = cursor.fetchone()
+
+            if not tipo_row:
+                return jsonify({'success': False, 'message': 'Tipo inválido'})
+
+            id_tipo = tipo_row['idTipo']
+
+            # Insertar o actualizar la reacción (ON DUPLICATE KEY UPDATE)
+            cursor.execute("""
+                INSERT INTO reacciones (idUsuario, idResena, idTipo)
+                VALUES (%s, %s, %s)
+                ON DUPLICATE KEY UPDATE idTipo = VALUES(idTipo)
+            """, (id_usuario, id_resena, id_tipo))
+            conn.commit()
+
+            # Consultar el conteo actualizado de likes y dislikes para la reseña
+            cursor.execute("""
+                SELECT 
+                    SUM(CASE WHEN idTipo = 1 THEN 1 ELSE 0 END) AS likes,
+                    SUM(CASE WHEN idTipo = 2 THEN 1 ELSE 0 END) AS dislikes
+                FROM reacciones
+                WHERE idResena = %s
+            """, (id_resena,))
+            resultados = cursor.fetchone()
+
+        return jsonify({
+            'success': True,
+            'likes': resultados['likes'] or 0,
+            'dislikes': resultados['dislikes'] or 0
+        })
+
+    except Exception as e:
+        print("Error en /votar:", e)
+        return jsonify({'success': False, 'message': 'Error en el servidor'})
+    
+    
 
 # ------------------ CRUD DE MATERIAS ------------------
 
@@ -429,60 +510,78 @@ cursor = conexion.cursor()
 # ------------------ FUNCION PARA AGREGAR ADMINISTRADORES ------------------
 @app.route('/agregar_admin', methods=['GET', 'POST'])
 def agregar_admin():
+    conexion = mysql.connector.connect(
+        host="localhost",
+        user="root",
+        password="f7t4m7DAR_",
+        database="PagWeb"
+    )
+    cursor = conexion.cursor(dictionary=True)
+
     if request.method == 'POST':
         usuario = request.form['usuario'].strip()
         password = request.form['password']
         confirm = request.form['confirm_password']
 
-        # Validación de contraseñas
         if password != confirm:
             flash('❌ Las contraseñas no coinciden.')
-            return redirect('/agregar_admin')
+        else:
+            # Verificar si el usuario ya existe
+            cursor.execute("SELECT * FROM usuarios WHERE NomUsuario = %s", (usuario,))
+            if cursor.fetchone():
+                flash('⚠️ Este nombre de usuario ya está registrado.')
+            else:
+                # Obtener idRol del rol 'Administrador'
+                cursor.execute("SELECT idRol FROM Roles WHERE NomRol = 'Administrador'")
+                id_rol = cursor.fetchone()
+                if id_rol:
+                    hashed_password = generate_password_hash(password)
+                    # Insertar nuevo administrador
+                    cursor.execute("""
+                        INSERT INTO usuarios (NomUsuario, contraseña, idRol)
+                        VALUES (%s, %s, %s)
+                    """, (usuario, hashed_password, id_rol['idRol']))
+                    conexion.commit()
+                    flash('✅ Administrador agregado exitosamente.')
+                else:
+                    flash("❌ No se encontró el rol 'Administrador'.")
 
-        # Verificar si el usuario ya existe
-        conexion = mysql.connector.connect(
-            host="localhost",
-            user="root",
-            password="f7t4m7DAR_",
-            database="PagWeb"
-        )
-        cursor = conexion.cursor()
+    # Consultar todos los administradores para mostrar en la lista
+    try:
+        cursor.execute("""
+            SELECT usuarios.idUsuario, usuarios.NomUsuario
+            FROM usuarios
+            INNER JOIN Roles ON usuarios.idRol = Roles.idRol
+            WHERE Roles.NomRol = 'Administrador'
+            ORDER BY usuarios.NomUsuario ASC
+        """)
+        administradores = cursor.fetchall()
+    except Exception as e:
+        administradores = []
+        flash(f"⚠️ Error al obtener administradores: {str(e)}")
 
-        cursor.execute("SELECT * FROM usuarios WHERE NomUsuario = %s", (usuario,))
-        existente = cursor.fetchone()
-        if existente:
-            flash('⚠️ Este nombre de usuario ya está registrado.')
-            conexion.close()
-            return redirect('/agregar_admin')
+    conexion.close()
+    return render_template('agregarAdmi.html', administradores=administradores)
 
-        # Hash de la contraseña
-        hashed_password = generate_password_hash(password)
-
-        try:
-            # Obtener el id del rol "Administrador"
-            cursor.execute("SELECT idRol FROM Roles WHERE NomRol = 'Administrador'")
-            id_rol = cursor.fetchone()
-            if not id_rol:
-                flash("⚠️ No existe el rol 'Administrador' en la base de datos.")
-                conexion.close()
-                return redirect('/agregar_admin')
-
-            # Insertar nuevo administrador
-            cursor.execute("""
-                INSERT INTO usuarios (NomUsuario, contraseña, idRol) 
-                VALUES (%s, %s, %s)
-            """, (usuario, hashed_password, id_rol[0]))
-            conexion.commit()
-            flash('✅ Administrador agregado exitosamente.')
-        except Exception as e:
-            conexion.rollback()
-            flash(f'❌ Error al agregar administrador: {str(e)}')
-        finally:
-            conexion.close()
-
-        return redirect('/agregar_admin')
-
-    return render_template('agregarAdmi.html')
+@app.route('/eliminar_admin/<int:id>', methods=['POST'])
+def eliminar_admin(id):
+    conexion = mysql.connector.connect(
+        host="localhost",
+        user="root",
+        password="f7t4m7DAR_",
+        database="PagWeb"
+    )
+    cursor = conexion.cursor()
+    try:
+        cursor.execute("DELETE FROM usuarios WHERE idUsuario = %s", (id,))
+        conexion.commit()
+        flash("✅ Administrador eliminado correctamente.")
+    except Exception as e:
+        conexion.rollback()
+        flash(f"❌ Error al eliminar: {str(e)}")
+    finally:
+        conexion.close()
+    return redirect('/agregar_admin')
 
 #-----------------------------------------------------------------------------------------
 
@@ -501,16 +600,15 @@ def ver_peticiones():
     query = """
         SELECT 
             p.idPeticion AS id,
-            p.peticion AS texto,
-            u.NomUsuario AS usuario,
-            t.Nom_Peticion AS tipo 
+            p.nombreMaestro,
+            p.nombreMateria,
+            p.mensaje,
+            u.NomUsuario AS usuario
         FROM peticiones p
-        JOIN usuarios u ON p.idUsuario = u.idUsuario
-        JOIN Tipo_Peticion t ON p.idRol_Peticion = t.idRol_Peticion;
+        JOIN usuarios u ON p.idUsuario = u.idUsuario;
     """
     cursor.execute(query)
     peticiones = cursor.fetchall()
-    print("Peticiones cargadas:", peticiones)
     conexion.close()
     return render_template('peticion.html', peticiones=peticiones)
 
@@ -520,25 +618,47 @@ def aceptar_peticion(id):
     conexion = obtener_conexion()
     cursor = conexion.cursor(dictionary=True)
 
-    cursor.execute("""
-        SELECT peticion, idRol_Peticion FROM peticiones WHERE idPeticion = %s
-    """, (id,))
+    # Obtener la petición con los nombres
+    cursor.execute("SELECT * FROM peticiones WHERE idPeticion = %s", (id,))
     peticion = cursor.fetchone()
 
     if peticion:
-        texto = peticion['peticion']
-        tipo = peticion['idRol_Peticion']
+        nombre_maestro = peticion['nombreMaestro']
+        nombre_materia = peticion['nombreMateria']
 
-        if tipo == 1:  # Materia
-            cursor.execute("INSERT INTO materias (nombreMateria) VALUES (%s)", (texto,))
-        elif tipo == 2:  # Maestro
-            cursor.execute("INSERT INTO maestros (nombreMaestro) VALUES (%s)", (texto,))
+        # Buscar o insertar maestro
+        cursor.execute("SELECT idMaestro FROM maestros WHERE nombreMaestro = %s", (nombre_maestro,))
+        maestro = cursor.fetchone()
+        if maestro:
+            id_maestro = maestro['idMaestro']
+        else:
+            cursor.execute("INSERT INTO maestros (nombreMaestro) VALUES (%s)", (nombre_maestro,))
+            conexion.commit()
+            id_maestro = cursor.lastrowid
 
+        # Buscar o insertar materia
+        cursor.execute("SELECT idMateria FROM materias WHERE nombreMateria = %s", (nombre_materia,))
+        materia = cursor.fetchone()
+        if materia:
+            id_materia = materia['idMateria']
+        else:
+            cursor.execute("INSERT INTO materias (nombreMateria) VALUES (%s)", (nombre_materia,))
+            conexion.commit()
+            id_materia = cursor.lastrowid
+
+        # Insertar la relación maestro_materia si no existe ya
+        cursor.execute("""
+            INSERT IGNORE INTO maestro_materia (idMaestro, idMateria)
+            VALUES (%s, %s)
+        """, (id_maestro, id_materia))
+
+        # Eliminar la petición ya procesada
         cursor.execute("DELETE FROM peticiones WHERE idPeticion = %s", (id,))
         conexion.commit()
 
     conexion.close()
     return redirect(url_for('ver_peticiones'))
+
 
 @app.route('/denegar_peticion/<int:id>', methods=['POST'])
 def denegar_peticion(id):
@@ -550,6 +670,7 @@ def denegar_peticion(id):
 
     conexion.close()
     return redirect(url_for('ver_peticiones'))
+
 
 #----------------------------------------------------------------------------------
 

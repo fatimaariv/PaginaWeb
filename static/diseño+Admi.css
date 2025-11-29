@@ -5,7 +5,7 @@
     width: 500px;
     box-shadow: 0 0 20px rgba(0,0,0,0.5);
     margin-top: 100px;
-    margin-left: 400px;
+    margin-left: 450px;
 }
 
 .admin-container h1{
@@ -28,4 +28,63 @@
 .formulario .admin-submit{
     background-color: #c0c0bf;
     color: black;
+}
+
+
+
+.admin-list {
+    width: 100%;
+    max-width: 500px;
+    margin: 30px auto;
+    background-color: #211b1b;
+    border-radius: 12px;
+    padding: 20px 30px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+    font-family: 'Segoe UI', sans-serif;
+}
+
+.admin-list h2 {
+    text-align: center;
+    color: #f5eeee;
+    margin-bottom: 20px;
+}
+
+.admin-list ul {
+    list-style-type: none;
+    padding: 0;
+}
+
+.admin-list li {
+    background-color: #ede5e5;
+    padding: 10px 15px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+}
+
+.admin-list li span {
+    font-weight: 500;
+    color: #222;
+}
+
+.admin-list form {
+    margin: 0;
+}
+
+.admin-list button {
+    background-color: #e74c3c;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background-color 0.2s ease-in-out;
+}
+
+.admin-list button:hover {
+    background-color: #c0392b;
 }

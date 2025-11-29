@@ -55,6 +55,13 @@
                             <a href="{{ url_for('ver_peticiones') }}">Peticiones</a>
                         </li>
                     {% endif %}
+
+                    <p> {{ rol }}</p>
+                    {% if session['rol'] == 'Estudiante' %}
+                        <li class="dropdown">
+                            <a href="{{ url_for('agregar_peticion') }}">+Petición</a>
+                        </li>
+                    {% endif %}
                 </ul>
             </nav>
         </div>
@@ -74,13 +81,18 @@
     <main>
         <h1>Todas las peticiones hechas por los estudiantes</h1>
     
-            {% if peticiones %}
-                {% for p in peticiones %}
-                    <div class="peticion">
-                        <p class="usuario"><strong>Usuario:</strong> {{ p.usuario }}</p>
-                        <p class="tipo"><strong>Tipo:</strong> {{ p.tipo }}</p>
-                        <p class="texto"><strong>Texto:</strong> {{ p.texto }}</p>
-
+        {% if peticiones %}
+            {% for p in peticiones %}
+                <div class="peticion" >
+                    <div class="info-peticion">
+                    <div class="info-horizontal">
+                        <p><strong>Usuario:</strong> {{ p.usuario }}</p>
+                        <p><strong>Maestro:</strong> {{ p.nombreMaestro }}</p>
+                        <p><strong>Materia:</strong> {{ p.nombreMateria }}</p>
+                    </div>
+                    <p><strong>Mensaje:</strong> {{ p.mensaje }}</p>
+                    </div>
+                    <div class="info-peticion">
                         <form class="form-aceptar" method="POST" action="{{ url_for('aceptar_peticion', id=p.id) }}">
                             <button class="btn aceptar" type="submit">Aceptar</button>
                         </form>
@@ -88,10 +100,11 @@
                             <button class="btn denegar" type="submit">Denegar</button>
                         </form>
                     </div>
-                {% endfor %}
-            {% else %}
-                <p class="peticion">No hay peticiones por mostrar.</p>
-            {% endif %}
+                </div>
+            {% endfor %}
+        {% else %}
+            <p class="peticion">No hay peticiones por mostrar.</p>
+        {% endif %}
     </main>
 </body>
     <script src="{{ url_for('static', filename='menu.js') }}"></script>

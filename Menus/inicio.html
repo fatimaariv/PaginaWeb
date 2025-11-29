@@ -53,6 +53,14 @@
                             <a href="{{ url_for('ver_peticiones') }}">Peticiones</a>
                         </li>
                     {% endif %}
+
+                    <p> {{ rol }}</p>
+                    {% if session['rol'] == 'Estudiante' %}
+                        <li class="dropdown">
+                            <a href="{{ url_for('agregar_peticion') }}">+Petición</a>
+                        </li>
+                    {% endif %}
+
                 </ul>
             </nav>
         </div>
@@ -82,8 +90,12 @@
                     </div>
                     <p class="texto-resena">{{ resena.comentario }}</p>
                     <div class="interaccion">
-                        <span class="likes" onclick="votar(this, 'like')">👍 <span class="like-count">0</span></span>
-                        <span class="dislikes" onclick="votar(this, 'dislike')">👎 <span class="dislike-count">0</span></span>
+                        <span class="likes" onclick="votar(this, 'like', {{ resena.idReseña }})">
+                            👍 <span class="like-count">{{ resena.likes }}</span>
+                        </span>
+                        <span class="dislikes" onclick="votar(this, 'dislike', {{ resena.idReseña }})">
+                            👎 <span class="dislike-count">{{ resena.dislikes }}</span>
+                        </span>
                         <span class="calificacion">Calificación:
                             <span class="estrellas">
                                 {{ "★" * resena.calificacion }}{{ "☆" * (5 - resena.calificacion) }}

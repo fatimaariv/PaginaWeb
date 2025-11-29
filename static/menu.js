@@ -86,4 +86,28 @@ function votar(elemento, tipo) {
     }
 }
 
+//PARA LOS LIKES Y DISLIKES DE LOS COMENTARIOS
+function votar(elemento, tipo, idResena) {
+    fetch('/votar', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            tipo: tipo,
+            idResena: idResena
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const likeSpan = elemento.parentElement.querySelector('.like-count');
+            const dislikeSpan = elemento.parentElement.querySelector('.dislike-count');
+            likeSpan.textContent = data.likes;
+            dislikeSpan.textContent = data.dislikes;
+        } else {
+            alert(data.message);
+        }
+    });
+}
 
